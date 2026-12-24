@@ -1,0 +1,28 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Generated platform folders are created once with `flutter create`
+# (see README) and then committed; local build output stays ignored.
+android/.gradle/
+android/local.properties
+ios/Pods/
+ios/.symlinks/
+
+# Secrets must NEVER be committed to this public repo.
+*.env
+.env.*
+*.keystore
+*.jks
+key.properties
+*.p12
+*.mobileprovision
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

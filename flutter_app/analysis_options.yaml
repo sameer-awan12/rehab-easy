@@ -1,0 +1,19 @@
+# Basic analyzer options. No flutter_lints package (SDK-only dependencies),
+# so only built-in analyzer settings and a small set of core lints are used.
+analyzer:
+  language:
+    strict-casts: true
+    strict-raw-types: true
+  errors:
+    missing_required_param: error
+    missing_return: error
+
+linter:
+  rules:
+    - avoid_print
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_locals
+    - prefer_single_quotes
+    - require_trailing_commas
+    - use_key_in_widget_constructors

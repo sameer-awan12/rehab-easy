@@ -1,0 +1,36 @@
+{
+    "apps": [
+        {
+            "appPermissions": {
+                "entitlements": [],
+                "privacy": {}
+            },
+            "bundleIdentifier": "com.rehabeasy.rehabEasy",
+            "category": "medical",
+            "developerName": "Rehab Easy",
+            "iconURL": "REPLACE_WITH_PUBLIC_ICON_URL",
+            "localizedDescription": "Free digital patient-records system for physiotherapy clinics and doctors. Doctors see only their own patients; patients see only their own record and treatment weeks.",
+            "name": "Rehab Easy",
+            "subtitle": "Physiotherapy patient records",
+            "tintColor": "0F766E",
+            "versions": [
+                {
+                    "date": "REPLACE_WITH_RELEASE_DATE_YYYY-MM-DD",
+                    "downloadURL": "REPLACE_WITH_PUBLIC_RELEASE_IPA_URL",
+                    "localizedDescription": "First SideStore release. Placeholder entry until the public release IPA exists.",
+                    "minOSVersion": "13.0",
+                    "size": 0,
+                    "version": "1.1.0"
+                }
+            ]
+        }
+    ],
+    "description": "Rehab Easy SideStore source. PLACEHOLDER: downloadURL below is not a real link yet. Replace it with the public GitHub Release URL of RehabEasy.ipa after the first release, and update version, date, and size to match that release.",
+    "iconURL": "REPLACE_WITH_PUBLIC_ICON_URL",
+    "identifier": "com.rehabeasy.rehabEasy.source",
+    "name": "Rehab Easy",
+    "news": [],
+    "subtitle": "Free patient records for physiotherapy clinics and doctors.",
+    "tintColor": "0F766E",
+    "website": "REPLACE_WITH_PUBLIC_REPO_URL"
+}
