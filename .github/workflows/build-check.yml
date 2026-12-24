@@ -1,0 +1,51 @@
+name: Build Check
+on:
+  push:
+    paths: ["flutter_app/**", ".github/workflows/build-check.yml"]
+  workflow_dispatch:
+defaults:
+  run:
+    working-directory: flutter_app
+jobs:
+  android:
+    name: Analyze + Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: Restore logo assets and platform folders
+        run: |
+          for f in assets/*.png.b64; do base64 -d "$f" > "${f%.b64}"; done
+          cp -r lib /tmp/lib; cp -r test /tmp/test; cp pubspec.yaml /tmp/pubspec.yaml; cp analysis_options.yaml /tmp/analysis.yaml; cp -r assets /tmp/assets; cp -r android /tmp/android_orig; cp -r ios /tmp/ios_orig
+          flutter create --platforms=android,ios --org com.rehabeasy --project-name rehab_easy .
+          rm -rf lib test assets; cp -r /tmp/lib lib; cp -r /tmp/test test; cp -r /tmp/assets assets; cp /tmp/pubspec.yaml pubspec.yaml; cp /tmp/analysis.yaml analysis_options.yaml; cp -R /tmp/android_orig/. android/; cp -R /tmp/ios_orig/. ios/
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with: {name: RehabEasy-apk, path: flutter_app/build/app/outputs/flutter-apk/app-release.apk, if-no-files-found: error}
+  ios:
+    name: iOS unsigned IPA for SideStore
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: Restore logo assets and platform folders
+        run: |
+          for f in assets/*.png.b64; do base64 -D -i "$f" -o "${f%.b64}"; done
+          cp -r lib /tmp/lib; cp -r test /tmp/test; cp pubspec.yaml /tmp/pubspec.yaml; cp analysis_options.yaml /tmp/analysis.yaml; cp -r assets /tmp/assets; cp -r android /tmp/android_orig; cp -r ios /tmp/ios_orig
+          flutter create --platforms=android,ios --org com.rehabeasy --project-name rehab_easy .
+          rm -rf lib test assets; cp -r /tmp/lib lib; cp -r /tmp/test test; cp -r /tmp/assets assets; cp /tmp/pubspec.yaml pubspec.yaml; cp /tmp/analysis.yaml analysis_options.yaml; cp -R /tmp/android_orig/. android/; cp -R /tmp/ios_orig/. ios/
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - name: iOS release build no codesign
+        env: {GOOGLE_IOS_CLIENT_ID: "${{ vars.GOOGLE_IOS_CLIENT_ID }}"}
+        run: flutter build ios --release --no-codesign --dart-define=GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
+      - name: Package IPA
+        run: |
+          rm -rf Payload RehabEasy.ipa; mkdir Payload; cp -r build/ios/iphoneos/Runner.app Payload/; zip -r RehabEasy.ipa Payload; ls -lh RehabEasy.ipa
+      - uses: actions/upload-artifact@v4
+        with: {name: RehabEasy-ipa, path: flutter_app/RehabEasy.ipa, if-no-files-found: error}
