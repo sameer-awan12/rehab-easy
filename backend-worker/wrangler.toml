@@ -1,0 +1,38 @@
+# Rehab Easy — Cloudflare Worker + D1 backend (free plan, no card).
+# Boss approved live deploy 24 Dec 2026 (frontend complete).
+#
+# Secrets (never in this file, never in chat):
+#   npx wrangler secret put BREVO_API_KEY
+# Google sign-in needs NO client secret (server verifies ID tokens).
+# Optional: GOOGLE_CLIENT_IDS var (comma-separated) to add Android/iOS
+# OAuth client IDs later; default is the Web client ID in src/index.js.
+
+name = "rehab-easy"
+main = "src/index.js"
+compatibility_date = "2026-12-07"
+compatibility_flags = ["nodejs_compat"]
+
+# Static website frontend is a separate surface (website alag, mobile
+# app alag). public/ preserves the live website so backend deploy does
+# not break it; Worker handles /api/* first.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[triggers]
+crons = ["19 22 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rehab-easy"
+database_id = "05eab77d-a805-4d33-adad-84d4a36c43be"
+migrations_dir = "migrations"
+
+[vars]
+APP_NAME = "Rehab Easy"
+PUBLIC_ORIGIN = "https://rehab-easy.rehabeasyapp.workers.dev"
+# Media bytes are stored in D1 media_data (migration 0005); no S3/paid
+# store, no media secret. Test Only OTP removed 24 Dec 2026; no
+# test-code flag exists.
