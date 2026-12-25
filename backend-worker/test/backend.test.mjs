@@ -24,8 +24,9 @@ function stmt(sql, params = []) {
     },
   };
 }
+let queryCount = 0; // E5: every Worker prepare() is one D1 query
 const db = {
-  prepare: (sql) => stmt(sql),
+  prepare: (sql) => { queryCount++; return stmt(sql); },
   batch: async (stmts) => { for (const s of stmts) await s.run(); },
 };
 // Fake Brevo: capture the OTP from the outgoing email body. The key is a
@@ -70,6 +71,7 @@ check('bootstrap googleClientId present', !!r.googleClientId);
 // Admin signup (Boss creates Admin in mobile)
 r = await call('requestsignupcode', { role: 'admin', name: 'Sameer Awan', phone: '03394126983', email: 'rehabeasyapp@gmail.com' });
 check('admin signup code emailed, never in response', r.ok && r.emailed === true && !('testCode' in r) && !!lastEmailedCode(), JSON.stringify(r));
+check('E2 signup note generic, email not disclosed', r.note === 'Your code was sent to your email.' && !JSON.stringify(r).includes('rehabeasyapp@gmail.com'), JSON.stringify(r));
 const adminCode = lastEmailedCode();
 r = await call('completesignup', { phone: '03394126983', code: '000000', pin: '1234' });
 check('wrong OTP rejected specific', !r.ok && r.error.includes('Please enter the correct code.'), JSON.stringify(r));
@@ -87,6 +89,7 @@ check('wrong PIN specific', !r.ok && r.error.startsWith('Please enter the correc
 // Admin login + OTP
 r = await call('loginstart', { phone: '03394126983', pin: '1234' });
 check('admin login code emailed, never in response', r.ok && r.emailed === true && !('testCode' in r), JSON.stringify(r));
+check('E2 login note generic, email not disclosed', r.note === 'Your code was sent to your email.' && !JSON.stringify(r).includes('rehabeasyapp@gmail.com'), JSON.stringify(r));
 r = await call('loginverify', { phone: '03394126983', code: lastEmailedCode() });
 check('admin login token+deviceToken+role', r.ok && !!r.token && !!r.deviceToken && r.user.role === 'admin', JSON.stringify(r));
 const adminToken = r.token, deviceToken = r.deviceToken;
@@ -94,6 +97,16 @@ check('pin hash never returned', !!r.user && !('pin_hash' in r.user) && !('googl
 
 r = await call('me', {}, adminToken);
 check('me admin', r.ok && r.user.role === 'admin');
+// E1: updateprofile without email field (and with empty email) keeps email
+r = await call('updateprofile', { name: 'Sameer Awan' }, adminToken);
+check('E1 updateprofile without email ok', r.ok, JSON.stringify(r));
+r = await call('me', {}, adminToken);
+check('E1 email preserved when field missing', r.ok && r.user.email === 'rehabeasyapp@gmail.com', JSON.stringify(r.user));
+r = await call('updateprofile', { name: 'Sameer Awan', email: '' }, adminToken);
+r = await call('me', {}, adminToken);
+check('E1 email preserved when field empty', r.ok && r.user.email === 'rehabeasyapp@gmail.com', JSON.stringify(r.user));
+r = await call('updateprofile', { name: 'Sameer Awan', email: 'other@example.com' }, adminToken);
+check('E1 email change still refused', !r.ok && r.error.includes('Email cannot be changed'), JSON.stringify(r));
 r = await call('adminlistusers', {}, adminToken);
 check('admin portal list users', r.ok && r.users.length === 1);
 
@@ -157,19 +170,22 @@ check('google invalid token rejected', !r.ok && r.error.includes('Google sign-in
 // Forgot PIN
 r = await call('requestpasswordresetcode', { phone: '03001112222', email: 'wrong@example.com' });
 check('forgot PIN wrong email specific', !r.ok && r.error === 'No email match.', JSON.stringify(r));
-r = await call('requestpasswordresetcode', { phone: '03001112222', email: 'doc@example.com' });
+r = await call('requestpasswordresetcode', { phone: '03001112222' });
 check('forgot PIN code emailed, never in response', r.ok && r.emailed === true && !('testCode' in r));
+check('E2 forgot PIN note generic, email not disclosed', r.note === 'Your code was sent to your email.' && !JSON.stringify(r).includes('doc@example.com'), JSON.stringify(r));
 r = await call('resetpinwithcode', { phone: '03001112222', code: lastEmailedCode(), pin: '5555' });
 check('PIN reset', r.ok, JSON.stringify(r));
 r = await call('loginstart', { phone: '03001112222', pin: '5555' });
 check('login with new PIN', r.ok && r.emailed === true && !('testCode' in r));
 
 
-// Queries: public submit saves to D1, Admin inbox read/delete, patient blocked
+// Queries: E3 logged-in submit saves to D1, Admin inbox read/delete, patient blocked from inbox
 r = await call('submitquery', { name: 'Query Person', phone: '03005556666', reason: 'General Question', subject: 'Help', message: 'Please help me.', source: 'flutter-app' });
-check('query submit saved', r.ok && r.saved && !!r.queryId, JSON.stringify(r));
+check('E3 query submit without login rejected', !r.ok && r.error.includes('log in again'), JSON.stringify(r));
+r = await call('submitquery', { name: 'Query Person', phone: '03005556666', reason: 'General Question', subject: 'Help', message: 'Please help me.', source: 'flutter-app' }, patientToken);
+check('query submit saved (logged in)', r.ok && r.saved && !!r.queryId, JSON.stringify(r));
 const queryId = r.queryId;
-r = await call('submitquery', { name: 'Bot', phone: '03005556666', subject: 'x', message: 'spam spam', _gotcha: 'filled' });
+r = await call('submitquery', { name: 'Bot', phone: '03005556666', subject: 'x', message: 'spam spam', _gotcha: 'filled' }, patientToken);
 check('query honeypot dropped', r.ok && !r.queryId, JSON.stringify(r));
 r = await call('adminlistqueries', {}, patientToken);
 check('patient cannot list queries', !r.ok);
@@ -198,22 +214,22 @@ const jpegBytes = (n) => { const b = Buffer.alloc(n, 0x11); b[0] = 0xff; b[1] = 
 const mp4Bytes = (n) => { const b = Buffer.alloc(n, 0x22); b.write('ftypisom', 4, 'ascii'); return b; };
 
 r = await call('requestmediaupload', {}, doctorToken2);
-check('media route limits honest', r.ok && r.method === 'uploadmedia' && r.maxImageBytes === 2*1024*1024 && r.maxVideoBytes === 5*1024*1024, JSON.stringify(r));
+check('media route limits honest', r.ok && r.method === 'uploadmedia' && r.maxImageBytes === 5*1024*1024 && r.maxVideoBytes === 50*1024*1024 && r.maxPatientBytes === 200*1024*1024, JSON.stringify(r));
 r = await call('getbootstrap');
-check('bootstrap media limits', r.ok && r.media?.maxVideoBytes === 5*1024*1024);
+check('bootstrap media limits', r.ok && r.media?.maxVideoBytes === 50*1024*1024 && r.media?.maxImageBytes === 5*1024*1024);
 {
   const h = await worker.fetch(new Request('https://local/api/health'), env, {});
   const hj = await h.json();
   check('health mediaUploadEnabled after 0005', h.status === 200 && hj.ok && hj.mediaUploadEnabled === true, JSON.stringify(hj));
 }
 
-// 1.2 MB picture -> 2 D1 chunks; doctor + patient (section) can read it
+// 1.2 MB picture -> 1 D1 chunk (1.8 MB chunk size); doctor + patient (section) can read it
 const pic = jpegBytes(1_200_000);
 r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'documentation', mediaType: 'image', fileName: 'xray.jpg', mimeType: 'image/jpeg', dataBase64: pic.toString('base64') }, doctorToken2);
 check('doctor uploads picture to D1', r.ok && !!r.mediaId && r.storageUrl === `/api/media/${r.mediaId}` && r.sizeBytes === pic.length, JSON.stringify(r).slice(0,200));
 const picId = r.mediaId;
-check('picture chunked under row cap', sqlite.prepare('SELECT COUNT(*) AS n, MAX(LENGTH(chunk)) AS m FROM media_data WHERE media_id = ?').get(picId).n === 2
-  && sqlite.prepare('SELECT MAX(LENGTH(chunk)) AS m FROM media_data WHERE media_id = ?').get(picId).m <= 900_000);
+check('picture chunked under row cap', sqlite.prepare('SELECT COUNT(*) AS n, MAX(LENGTH(chunk)) AS m FROM media_data WHERE media_id = ?').get(picId).n === 1
+  && sqlite.prepare('SELECT MAX(LENGTH(chunk)) AS m FROM media_data WHERE media_id = ?').get(picId).m <= 1_800_000);
 {
   const res = await getMedia(picId, doctorToken2);
   const buf = Buffer.from(await res.arrayBuffer());
@@ -243,10 +259,10 @@ check('patient cannot read past-week media', (await getMedia(pastPicId, patientT
 check('doctor reads past-week media', (await getMedia(pastPicId, doctorToken2)).status === 200);
 
 // Limits + type checks fail honestly, nothing stored
-r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'image', fileName: 'big.jpg', mimeType: 'image/jpeg', dataBase64: 'A'.repeat(3_000_000) }, doctorToken2);
-check('oversize picture rejected specific', !r.ok && r.error.includes('under 2 MB'), JSON.stringify(r).slice(0,200));
-r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'video', fileName: 'long.mp4', mimeType: 'video/mp4', dataBase64: 'A'.repeat(7_200_000) }, doctorToken2);
-check('oversize video rejected specific', !r.ok && r.error.includes('under 5 MB'), JSON.stringify(r).slice(0,200));
+r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'image', fileName: 'big.jpg', mimeType: 'image/jpeg', dataBase64: 'A'.repeat(7_200_000) }, doctorToken2);
+check('oversize picture rejected specific', !r.ok && r.error.includes('under 5 MB'), JSON.stringify(r).slice(0,200));
+r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'video', fileName: 'long.mp4', mimeType: 'video/mp4', dataBase64: 'A'.repeat(72_000_000) }, doctorToken2);
+check('oversize video rejected specific', !r.ok && r.error.includes('under 50 MB'), JSON.stringify(r).slice(0,200));
 r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'image', fileName: 'fake.jpg', mimeType: 'image/jpeg', dataBase64: Buffer.from('not a picture at all........').toString('base64') }, doctorToken2);
 check('fake picture type rejected', !r.ok && r.error.includes('JPG, PNG or WebP'), JSON.stringify(r));
 r = await call('uploadmedia', { patientId, targetKind: 'section', sectionKind: 'history', mediaType: 'image', fileName: 'x.png', mimeType: 'image/png', dataBase64: jpegBytes(5000).toString('base64') }, doctorToken2);
@@ -275,6 +291,127 @@ check('owner deletes media', r.ok && r.deleted === true, JSON.stringify(r));
 check('deleted media read 404', (await getMedia(picId, doctorToken2)).status === 404);
 check('deleted media chunks gone', sqlite.prepare('SELECT COUNT(*) AS n FROM media_data WHERE media_id = ?').get(picId).n === 0);
 
+
+// ---- E4: Admin status transitions are guarded ----
+r = await call('requestsignupcode', { role: 'doctor', name: 'Pending Doctor', phone: '03008887777', email: 'pending@example.com' });
+r = await call('completesignup', { phone: '03008887777', code: lastEmailedCode(), pin: '2222' });
+check('E4 pending doctor created', r.ok && r.status === 'pending', JSON.stringify(r));
+const pendingId = sqlite.prepare("SELECT id FROM users WHERE email = 'pending@example.com'").get().id;
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'unblock' }, adminToken);
+check('E4 unblock pending refused', !r.ok && r.error === 'Only a blocked account can be unblocked.', JSON.stringify(r));
+check('E4 pending stays pending after unblock try', sqlite.prepare('SELECT status FROM users WHERE id = ?').get(pendingId).status === 'pending');
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'block' }, adminToken);
+check('E4 block pending refused', !r.ok && r.error === 'Only an active account can be blocked.', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'approve' }, adminToken);
+check('E4 approve pending ok', r.ok && r.status === 'active', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'approve' }, adminToken);
+check('E4 approve active refused', !r.ok && r.error === 'Only a pending account can be approved.', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'reject' }, adminToken);
+check('E4 reject active refused', !r.ok && r.error === 'Only a pending account can be rejected.', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'unblock' }, adminToken);
+check('E4 unblock active refused', !r.ok && r.error === 'Only a blocked account can be unblocked.', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'block' }, adminToken);
+check('E4 block active ok', r.ok && r.status === 'blocked', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'approve' }, adminToken);
+check('E4 approve blocked refused', !r.ok && r.error === 'Only a pending account can be approved.', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: pendingId, action: 'unblock' }, adminToken);
+check('E4 unblock blocked ok', r.ok && r.status === 'active', JSON.stringify(r));
+r = await call('requestsignupcode', { role: 'doctor', name: 'Reject Doctor', phone: '03008886666', email: 'reject@example.com' });
+r = await call('completesignup', { phone: '03008886666', code: lastEmailedCode(), pin: '2222' });
+const rejectId = sqlite.prepare("SELECT id FROM users WHERE email = 'reject@example.com'").get().id;
+r = await call('adminsetuserstatus', { userId: rejectId, action: 'reject' }, adminToken);
+check('E4 reject pending ok', r.ok && r.status === 'rejected', JSON.stringify(r));
+r = await call('adminsetuserstatus', { userId: rejectId, action: 'unblock' }, adminToken);
+check('E4 unblock rejected refused', !r.ok && r.error === 'Only a blocked account can be unblocked.', JSON.stringify(r));
+
+// ---- E6: photo data URL cap + type sniff ----
+const smallPhoto = 'data:image/jpeg;base64,' + jpegBytes(5000).toString('base64');
+r = await call('setmyphoto', { photoUrl: smallPhoto }, doctorToken2);
+check('E6 small photo accepted', r.ok && r.photoUrl === smallPhoto, JSON.stringify(r).slice(0, 120));
+const bigPhoto = 'data:image/jpeg;base64,' + jpegBytes(3_000_000).toString('base64');
+r = await call('setmyphoto', { photoUrl: bigPhoto }, doctorToken2);
+check('E6 3MB photo rejected too large', !r.ok && r.error.includes('too large'), JSON.stringify(r).slice(0, 200));
+check('E6 big photo not stored', sqlite.prepare("SELECT LENGTH(photo_url) AS n FROM users WHERE email = 'doc@example.com'").get().n === smallPhoto.length);
+r = await call('setmyphoto', { photoUrl: 'data:image/jpeg;base64,' + Buffer.from('not a picture at all........').toString('base64') }, doctorToken2);
+check('E6 fake photo type rejected', !r.ok && r.error.includes('JPG, PNG or WebP'), JSON.stringify(r));
+r = await call('setmyphoto', { photoUrl: 'data:image/png;base64,' + jpegBytes(5000).toString('base64') }, doctorToken2);
+check('E6 photo type mismatch rejected', !r.ok && r.error.includes('JPG, PNG or WebP'), JSON.stringify(r));
+r = await call('setmyphoto', { photoUrl: 'https://example.com/' + 'a'.repeat(3000) }, doctorToken2);
+check('E6 overlong photo link rejected', !r.ok && r.error.includes('too large'), JSON.stringify(r).slice(0, 200));
+r = await call('setpatientphoto', { patientId, photoUrl: smallPhoto }, doctorToken2);
+check('E6 small patient photo accepted', r.ok, JSON.stringify(r).slice(0, 120));
+r = await call('setpatientphoto', { patientId, photoUrl: bigPhoto }, doctorToken2);
+check('E6 big patient photo rejected', !r.ok && r.error.includes('too large'), JSON.stringify(r).slice(0, 200));
+
+// ---- E7: patient phone required/format + name+phone signup match ----
+r = await call('addpatient', { name: 'No Phone Patient', phone: '' }, doctorToken2);
+check('E7 empty patient phone rejected', !r.ok && r.error.includes('phone number'), JSON.stringify(r));
+r = await call('addpatient', { name: 'No Phone Patient' }, doctorToken2);
+check('E7 missing patient phone rejected', !r.ok && r.error.includes('phone number'), JSON.stringify(r));
+r = await call('addpatient', { name: 'Bad Phone Patient', phone: 'abcdefg' }, doctorToken2);
+check('E7 letter patient phone rejected', !r.ok && r.error === 'Please enter a valid phone number.', JSON.stringify(r));
+r = await call('addpatient', { name: 'Alpha Patient', phone: '03009990001' }, doctorToken2);
+const alphaId = r.patientId;
+check('E7 alpha patient added', r.ok && !!alphaId, JSON.stringify(r));
+r = await call('addpatient', { name: 'Beta Patient', phone: '03009990001' }, otherToken);
+const betaId = r.patientId;
+check('E7 same phone other doctor patient added', r.ok && !!betaId, JSON.stringify(r));
+r = await call('requestsignupcode', { role: 'patient', name: 'Beta Patient', phone: '03009990001', email: 'beta@example.com' });
+check('E7 second doctor patient signup code ok', r.ok && r.emailed === true, JSON.stringify(r));
+r = await call('completesignup', { phone: '03009990001', code: lastEmailedCode(), pin: '3333' });
+check('E7 second doctor patient signup active', r.ok && r.status === 'active', JSON.stringify(r));
+check('E7 beta linked to own doctor row', sqlite.prepare("SELECT patient_id FROM users WHERE email = 'beta@example.com'").get().patient_id === betaId);
+r = await call('addpatient', { name: 'Gamma Patient', phone: '03009990002' }, doctorToken2);
+r = await call('addpatient', { name: 'Gamma Patient', phone: '03009990002' }, otherToken);
+r = await call('requestsignupcode', { role: 'patient', name: 'Gamma Patient', phone: '03009990002', email: 'gamma@example.com' });
+check('E7 duplicate name+phone clear error', !r.ok && r.error.includes('more than one doctor'), JSON.stringify(r));
+r = await call('updatepatient', { patientId: alphaId, phone: 'abcdefg' }, doctorToken2);
+check('E7 updatepatient invalid phone rejected', !r.ok && r.error === 'Please enter a valid phone number.', JSON.stringify(r));
+
+// ---- E5: constant query counts at scale (D1 cap is 50/invocation) ----
+const testDoctorId = sqlite.prepare("SELECT id FROM users WHERE email = 'doc@example.com'").get().id;
+for (let i = 0; i < 15; i++) {
+  const pid = Number(sqlite.prepare(
+    'INSERT INTO patients (doctor_id, name, phone, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run(testDoctorId, `Bulk Patient ${i}`, `+9230099901${String(i).padStart(2, '0')}`, Date.now(), Date.now()).lastInsertRowid);
+  sqlite.prepare("INSERT INTO record_sections (patient_id, kind, text, updated_at) VALUES (?, 'documentation', 'notes', ?)").run(pid, Date.now());
+  sqlite.prepare('INSERT INTO treatment_weeks (patient_id, week_number, start_date, exercises, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?)')
+    .run(pid, today, 'Walk', Date.now(), Date.now());
+  sqlite.prepare('INSERT INTO treatment_sessions (patient_id, doctor_id, date, note, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(pid, testDoctorId, today, '', Date.now());
+}
+queryCount = 0;
+r = await call('adminlistusers', {}, adminToken);
+const listUsersQueries = queryCount;
+check('E5 adminlistusers constant queries', r.ok && listUsersQueries <= 10, `queries=${listUsersQueries}`);
+check('E5 adminlistusers counts+activity intact', r.ok
+  && r.users.find(u => u.id === testDoctorId)?.patientCount >= 16
+  && r.users.every(u => Array.isArray(u.recentActivity) && u.recentActivity.length <= 5), JSON.stringify(r).slice(0, 200));
+queryCount = 0;
+r = await call('admindoctorrecords', { doctorId: testDoctorId }, adminToken);
+const doctorRecordsQueries = queryCount;
+check('E5 admindoctorrecords constant queries', r.ok && doctorRecordsQueries <= 15, `queries=${doctorRecordsQueries}`);
+const testRecord = r.records?.find(x => x.patient.id === patientId);
+check('E5 admindoctorrecords content intact', r.ok && r.records.length >= 16 && !!testRecord
+  && testRecord.weeks.length === 2 && testRecord.sections.documentation === ''
+  && testRecord.sectionMedia.documentation.length === 0, JSON.stringify(testRecord).slice(0, 300));
+queryCount = 0;
+r = await call('backupnow', {}, doctorToken2);
+const backupQueries = queryCount;
+check('E5 backupnow constant queries', r.ok && !!r.backupId && backupQueries <= 20, `queries=${backupQueries} ${JSON.stringify(r)}`);
+const backupId = r.backupId;
+const patientsBefore = sqlite.prepare('SELECT COUNT(*) AS n FROM patients WHERE doctor_id = ?').get(testDoctorId).n;
+r = await call('restorebackup', { backupId, confirm: 'RESTORE' }, doctorToken2);
+check('E5 backup restore compatible', r.ok && r.restoredBackupId === backupId, JSON.stringify(r));
+check('E5 restore kept all patients', sqlite.prepare('SELECT COUNT(*) AS n FROM patients WHERE doctor_id = ?').get(testDoctorId).n === patientsBefore);
+console.log(`E5 query counts: adminlistusers=${listUsersQueries} admindoctorrecords=${doctorRecordsQueries} backupnow=${backupQueries}`);
+// E5 prune: 11 more backups still keep only the last 10, chunks pruned too
+for (let i = 0; i < 11; i++) r = await call('backupnow', {}, doctorToken2);
+r = await call('listbackups', {}, doctorToken2);
+check('E5 backup prune keeps last 10', r.ok && r.backups.length === 10
+  && sqlite.prepare('SELECT COUNT(*) AS n FROM backups WHERE doctor_id = ?').get(testDoctorId).n === 10
+  && sqlite.prepare('SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id NOT IN (SELECT id FROM backups)').get().n === 0,
+  JSON.stringify(r).slice(0, 200));
 
 console.log(`\nTOTAL pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);

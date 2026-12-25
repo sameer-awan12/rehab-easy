@@ -10,7 +10,8 @@ import 'login_screen.dart';
 
 enum OtpMode { login, signup, forgotPin }
 
-/// OTP screen, same as web: 6 boxes, auto-verify on the 6th digit
+/// OTP screen, same as web: 6 boxes (paste fills all, backspace
+/// steps back), auto-verify on the 6th digit
 /// for login, shake + exact error "Please enter the correct code."
 /// on a wrong code, spinner-to-check on success, progress dots
 /// (step 2 of 2) for signup. Signup and Forgot PIN then ask for the
@@ -43,6 +44,16 @@ class _OtpScreenState extends State<OtpScreen> {
   int _shake = 0;
 
   @override
+  void initState() {
+    super.initState();
+    for (int i = 0; i < _codeLength; i++) {
+      final int index = i;
+      _focusNodes[index].onKeyEvent =
+          (FocusNode node, KeyEvent event) => _onKey(index, node, event);
+    }
+  }
+
+  @override
   void dispose() {
     for (final TextEditingController c in _controllers) {
       c.dispose();
@@ -57,18 +68,62 @@ class _OtpScreenState extends State<OtpScreen> {
   String get _code =>
       _controllers.map((TextEditingController c) => c.text).join();
 
-  void _onChanged(int index, String value) {
-    setState(() => _codeErrorText = null);
-    if (value.isNotEmpty && index < _codeLength - 1) {
-      _focusNodes[index + 1].requestFocus();
-    }
+  void _setBox(int index, String digit) {
+    _controllers[index].value = TextEditingValue(
+      text: digit,
+      selection: TextSelection.collapsed(offset: digit.length),
+    );
+  }
+
+  void _maybeComplete() {
     if (_code.length == _codeLength && !_busy) {
       if (widget.mode == OtpMode.login) {
         _verifyLogin();
       } else {
         setState(() => _codeDone = true);
       }
+    } else if (_codeDone) {
+      setState(() => _codeDone = false);
     }
+  }
+
+  void _onChanged(int index, String value) {
+    setState(() => _codeErrorText = null);
+    // Paste (or autofill) can drop the whole code into one box:
+    // spread its digits across this and the following boxes, then
+    // auto-verify exactly like typing the last digit.
+    final String digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 1) {
+      int at = index;
+      for (int i = 0; i < digits.length && at < _codeLength; i++, at++) {
+        _setBox(at, digits[i]);
+      }
+      _focusNodes[at < _codeLength ? at : _codeLength - 1].requestFocus();
+      _maybeComplete();
+      return;
+    }
+    if (digits.length == 1) _setBox(index, digits);
+    if (value.isNotEmpty && index < _codeLength - 1) {
+      _focusNodes[index + 1].requestFocus();
+    }
+    _maybeComplete();
+  }
+
+  /// Backspace in an empty box steps back to the previous box (its
+  /// digit selected, so typing replaces it / backspace deletes it).
+  KeyEventResult _onKey(int index, FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.backspace &&
+        _controllers[index].text.isEmpty &&
+        index > 0) {
+      _focusNodes[index - 1].requestFocus();
+      _controllers[index - 1].selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controllers[index - 1].text.length,
+      );
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   /// Exact web code error; expiry/lock messages stay specific.
@@ -214,8 +269,12 @@ class _OtpScreenState extends State<OtpScreen> {
                             focusNode: _focusNodes[i],
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
-                            maxLength: 1,
+                            // No maxLength: a pasted 6-digit code must
+                            // arrive whole; _onChanged spreads it.
                             autofocus: i == 0,
+                            autofillHints: const <String>[
+                              AutofillHints.oneTimeCode,
+                            ],
                             style: const TextStyle(
                                 fontSize: 20, fontWeight: FontWeight.w700),
                             inputFormatters: <TextInputFormatter>[

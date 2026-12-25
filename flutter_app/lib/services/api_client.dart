@@ -478,8 +478,8 @@ class ApiClient {
   /// Worker MEDIA_* constants; the server re-checks every upload).
   /// Pictures must be compressed under 2 MB by the app first; videos
   /// are very short clips only, under 5 MB.
-  static const int mediaMaxImageBytes = 2 * 1024 * 1024;
-  static const int mediaMaxVideoBytes = 5 * 1024 * 1024;
+  static const int mediaMaxImageBytes = 5 * 1024 * 1024;
+  static const int mediaMaxVideoBytes = 50 * 1024 * 1024;
 
   /// `uploadmedia` — direct upload of a picked picture/video. The file
   /// bytes go base64 in the JSON body and are stored on the server;
@@ -507,7 +507,7 @@ class ApiClient {
     }
     return call('uploadmedia',
         token: token,
-        timeout: const Duration(seconds: 120),
+        timeout: const Duration(seconds: 600), // 50 MB video upload
         body: <String, dynamic>{
           'patientId': patientId,
           'targetKind': targetKind,
@@ -700,6 +700,7 @@ class ApiClient {
   static const String _formspreeEndpoint = 'https://formspree.io/f/xyejblrn';
 
   Future<void> submitQuery({
+    required String token,
     required String name,
     required String phone,
     required String reason,
@@ -708,7 +709,7 @@ class ApiClient {
     String source = 'flutter-app',
   }) async {
     // 1) Admin Panel inbox (D1). Throws ApiException on failure.
-    await call('submitquery', body: <String, dynamic>{
+    await call('submitquery', token: token, body: <String, dynamic>{
       'name': name,
       'phone': phone,
       'reason': reason,

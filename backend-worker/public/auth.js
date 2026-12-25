@@ -30,14 +30,6 @@
   var LS_SPLASH = 're_splash_done';
   var LS_DEVICE = 're_device_token'; // trusted-device token (survives logout)
 
-  var LANGUAGES = [
-    ['en', 'English'], ['ur', 'Urdu'], ['roman', 'Roman Urdu'],
-    ['ar', 'Arabic'], ['hi', 'Hindi'], ['pa', 'Punjabi'],
-    ['ps', 'Pashto'], ['sd', 'Sindhi'], ['bn', 'Bengali'],
-    ['tr', 'Turkish'], ['fa', 'Persian'], ['es', 'Spanish'],
-    ['fr', 'French'], ['de', 'German'], ['zh', 'Chinese'], ['ru', 'Russian']
-  ];
-
   // Country list: dial code + ISO code (flag served as an image, never emoji)
   var COUNTRIES = [
     ['pk', '+92', 'Pakistan'], ['in', '+91', 'India'], ['bd', '+880', 'Bangladesh'],
@@ -262,10 +254,10 @@
       '.re-front-head{background:#0F2E2B;color:#fff;padding:24px 24px 32px;border-radius:0 0 24px 72px;position:relative;overflow:hidden;flex:0 0 auto}' +
       '.re-front-head:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:#16423E;top:-95px;right:-55px}' +
       '.re-brand-row{display:flex;align-items:center;gap:14px;position:relative;z-index:1}' +
-      '.re-logo{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:#ffffff;color:#0F766E;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.25)}' +
+      '.re-logo{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:#ffffff;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.25)}' +
+      '.re-logo img{width:100%;height:100%;object-fit:cover;display:block}' +
       '.re-appname{font-size:19px;font-weight:800;letter-spacing:5.5px;color:#fff;margin:0;text-align:left;white-space:nowrap}' +
       '.re-apptag{color:#A7C4C0;font-size:13px;margin:3px 0 0;text-align:left}' +
-      '.re-lang-btn{margin-left:auto;position:relative;z-index:1;background:transparent;border:1px solid rgba(204,251,241,.45);color:#CCFBF1;border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:36px}' +
       '.re-front-body{flex:1;display:flex;flex-direction:column;padding:16px 24px 18px;background-image:radial-gradient(rgba(15,118,110,.13) 1.2px,transparent 1.3px);background-size:18px 18px}' +
       '.re-h{font-size:31px;font-weight:800;margin:0 0 6px;color:#1E293B;text-align:left;line-height:1.15}' +
       '.re-sub{color:#52706B;font-size:14px;margin:0 0 14px;text-align:left}' +
@@ -315,62 +307,58 @@
       '.re-row-between{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
       '.re-center{text-align:center}' +
       '.re-muted{color:#52706B;font-size:14px}' +
-      '.re-lang-list{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}' +
-      '.re-lang-item{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:#fff;border:1px solid #DCEBE8;border-radius:14px;padding:12px 14px;font-size:15px;cursor:pointer;color:#1E293B;font-family:inherit}' +
-      '.re-lang-item.sel{border-color:#0F766E;background:#E8F2F1;font-weight:700}' +
       '.re-overlay{position:fixed;inset:0;background:rgba(6,24,22,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9999}' +
       '.re-sheet{background:#fff;border-radius:24px 24px 0 0;width:100%;max-width:480px;padding:20px;max-height:80vh;overflow:auto}' +
       '.re-sheet h3{margin:0 0 14px;font-size:18px;color:#1E293B}' +
       '.re-splash{position:fixed;inset:0;background:#0F2E2B;display:flex;align-items:center;justify-content:center;z-index:10000;transition:opacity .45s ease}' +
       '.re-splash.hide{opacity:0;pointer-events:none}' +
-      '.re-splash .re-logo{width:84px;height:84px;flex-basis:84px;font-size:44px;animation:re-spin 1.6s ease-in-out}' +
+      '.re-splash .re-logo{width:84px;height:84px;flex-basis:84px;animation:re-spin 1.6s ease-in-out}' +
       '@keyframes re-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}' +
       '.re-banner-slot{margin-top:auto;padding-top:14px}' +
       /* Short screens: shrink so the front still fits one page. */
       '@media (max-height:720px){.re-front-head{padding:16px 22px 24px}.re-front-body{padding:12px 22px 14px}.re-h{font-size:27px}.re-dots{margin-bottom:10px}.re-input,.re-flagbox{min-height:48px}.re-btn{min-height:50px}.re-field{margin-bottom:4px}}' +
-      '@media (max-height:600px){.re-front-head{padding:12px 20px 18px;border-radius:0 0 20px 52px}.re-logo{width:38px;height:38px;flex-basis:38px;font-size:20px}.re-appname{font-size:16px;letter-spacing:4px}.re-h{font-size:24px}.re-or{margin:6px 0}.re-google{min-height:44px}}' +
+      '@media (max-height:600px){.re-front-head{padding:12px 20px 18px;border-radius:0 0 20px 52px}.re-logo{width:38px;height:38px;flex-basis:38px}.re-appname{font-size:16px;letter-spacing:4px}.re-h{font-size:24px}.re-or{margin:6px 0}.re-google{min-height:44px}}' +
       /* Dark theme (manual or system): same teal header, dark body. */
       'html[data-theme="dark"] .re-auth{color:#F2FAF9;background:linear-gradient(180deg,#0F2E2B 0%,#0B2724 60%,#081F1D 100%)}' +
       'html[data-theme="dark"] .re-front-body{background-image:radial-gradient(rgba(94,234,212,.12) 1.2px,transparent 1.3px)}' +
       'html[data-theme="dark"] .re-h,html[data-theme="dark"] .re-label,html[data-theme="dark"] .re-choice b{color:#F2FAF9}' +
-      'html[data-theme="dark"] .re-card,html[data-theme="dark"] .re-input,html[data-theme="dark"] .re-flagbox,html[data-theme="dark"] .re-otp-box,html[data-theme="dark"] .re-choice,html[data-theme="dark"] .re-lang-item{background:#16423E;border-color:rgba(204,251,241,.25);color:#F2FAF9}' +
+      'html[data-theme="dark"] .re-card,html[data-theme="dark"] .re-input,html[data-theme="dark"] .re-flagbox,html[data-theme="dark"] .re-otp-box,html[data-theme="dark"] .re-choice{background:#16423E;border-color:rgba(204,251,241,.25);color:#F2FAF9}' +
       'html[data-theme="dark"] .re-cc{color:#F2FAF9}' +
       'html[data-theme="dark"] .re-btn-ghost{background:transparent;color:#5EEAD4;border-color:rgba(94,234,212,.45)}' +
       'html[data-theme="dark"] .re-btn-link{color:#5EEAD4}' +
       'html[data-theme="dark"] .re-sub,html[data-theme="dark"] .re-muted,html[data-theme="dark"] .re-register-row,html[data-theme="dark"] .re-otp-line,html[data-theme="dark"] .re-count,html[data-theme="dark"] .re-or{color:#A7C4C0}' +
       'html[data-theme="dark"] .re-sheet{background:#16423E}' +
       'html[data-theme="dark"] .re-sheet h3{color:#F2FAF9}' +
-      'html[data-theme="dark"] .re-lang-item.sel{background:#123B37}' +
       '@media (prefers-color-scheme:dark){html:not([data-theme="light"]) .re-auth{color:#F2FAF9;background:linear-gradient(180deg,#0F2E2B 0%,#0B2724 60%,#081F1D 100%)}' +
       'html:not([data-theme="light"]) .re-front-body{background-image:radial-gradient(rgba(94,234,212,.12) 1.2px,transparent 1.3px)}' +
       'html:not([data-theme="light"]) .re-h,html:not([data-theme="light"]) .re-label,html:not([data-theme="light"]) .re-choice b{color:#F2FAF9}' +
-      'html:not([data-theme="light"]) .re-card,html:not([data-theme="light"]) .re-input,html:not([data-theme="light"]) .re-flagbox,html:not([data-theme="light"]) .re-otp-box,html:not([data-theme="light"]) .re-choice,html:not([data-theme="light"]) .re-lang-item{background:#16423E;border-color:rgba(204,251,241,.25);color:#F2FAF9}' +
+      'html:not([data-theme="light"]) .re-card,html:not([data-theme="light"]) .re-input,html:not([data-theme="light"]) .re-flagbox,html:not([data-theme="light"]) .re-otp-box,html:not([data-theme="light"]) .re-choice{background:#16423E;border-color:rgba(204,251,241,.25);color:#F2FAF9}' +
       'html:not([data-theme="light"]) .re-cc{color:#F2FAF9}' +
       'html:not([data-theme="light"]) .re-btn-ghost{background:transparent;color:#5EEAD4;border-color:rgba(94,234,212,.45)}' +
       'html:not([data-theme="light"]) .re-btn-link{color:#5EEAD4}' +
       'html:not([data-theme="light"]) .re-sub,html:not([data-theme="light"]) .re-muted,html:not([data-theme="light"]) .re-register-row,html:not([data-theme="light"]) .re-otp-line,html:not([data-theme="light"]) .re-count,html:not([data-theme="light"]) .re-or{color:#A7C4C0}' +
       'html:not([data-theme="light"]) .re-sheet{background:#16423E}' +
       'html:not([data-theme="light"]) .re-sheet h3{color:#F2FAF9}' +
-      'html:not([data-theme="light"]) .re-lang-item.sel{background:#123B37}}';
+      '}';
     var s = document.createElement('style');
     s.id = STYLE_ID; s.textContent = css;
     document.head.appendChild(s);
   }
 
-  function logoSVG() {
-    // Circular white R logo (theme-aware: white circle on the deep
-    // teal header in both light and dark).
-    return 'R';
+  function logoHTML() {
+    // Asal R logo image (public/logo-r.png, same art as the Flutter
+    // assets/logo_r_light.png) inside the white circle, both themes.
+    return '<img src="logo-r.png" alt="" aria-hidden="true">';
   }
 
   // Deep teal curved header: circular white R logo left, spaced
-  // REHAB EASY, tagline under it, small Language button right.
-  function headerHTML(withLang) {
+  // REHAB EASY, tagline under it. No Language button on the front
+  // (Boss rule) — Language lives only in Settings.
+  function headerHTML() {
     return '<header class="re-front-head"><div class="re-brand-row">' +
-      '<div class="re-logo" aria-hidden="true">' + logoSVG() + '</div>' +
+      '<div class="re-logo" aria-hidden="true">' + logoHTML() + '</div>' +
       '<div><h1 class="re-appname">REHAB EASY</h1>' +
       '<p class="re-apptag">' + esc(t('appTag')) + '</p></div>' +
-      (withLang ? '<button type="button" class="re-lang-btn" id="re-choose-lang">' + esc(t('language')) + '</button>' : '') +
       '</div></header>';
   }
   function dotsHTML() {
@@ -398,29 +386,6 @@
     });
     document.body.appendChild(o);
     return o;
-  }
-  function showLanguagePopup(onPick) {
-    var cur = '';
-    try { cur = localStorage.getItem(LS_LANG) || 'en'; } catch (e) { cur = 'en'; }
-    var items = LANGUAGES.map(function (l) {
-      return '<button type="button" class="re-lang-item' + (l[0] === cur ? ' sel' : '') + '" data-lang="' + l[0] + '">' +
-        '<span>' + esc(l[1]) + '</span>' + (l[0] === cur ? '<span>✓</span>' : '') + '</button>';
-    }).join('');
-    var o = showSheet(t('chooseLanguage'), '<div class="re-lang-list">' + items + '</div>');
-    o.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-lang]'); if (!b) return;
-      var code = b.getAttribute('data-lang');
-      try { localStorage.setItem(LS_LANG, code); } catch (err) {}
-      setState({ language: code });
-      // Apply live: RE.setLang persists (shell key), sets lang/dir and
-      // re-renders the current screen. Safe here — the popup is only
-      // opened from the welcome screen, so no in-progress form state
-      // exists to lose. Without this the pick applied only on next boot.
-      try { if (typeof RE().setLang === "function") RE().setLang(code); } catch (e) {}
-      closeOverlay();
-      toast(t('langSaved'));
-      if (typeof onPick === 'function') onPick(code);
-    });
   }
   // No Queries on the front/login form (Boss order): Queries lives
   // only in patient profile / Settings / Admin.
@@ -656,7 +621,7 @@
   // PIN + OTP, or Google) keeps re_device_token across logout. Page
   // load / logout then lands here: trustedwho names the user and the
   // screen asks ONLY for the PIN — no phone, no OTP. A new/changed
-  // device has no token and gets the normal Login / Sign Up welcome.
+  // device has no token and gets the normal Login front directly.
   // (The 1-hour rule is separate: a live session <1h opens directly
   // and >1h shows the lock screen; neither path reaches welcome.)
   function maybeSplash() {
@@ -665,7 +630,7 @@
     if (!firstOpen) return;
     var sp = document.createElement('div');
     sp.className = 're-splash';
-    sp.innerHTML = '<div class="re-logo">' + logoSVG() + '</div>';
+    sp.innerHTML = '<div class="re-logo">' + logoHTML() + '</div>';
     document.body.appendChild(sp);
     try { sessionStorage.setItem(LS_SPLASH, '1'); } catch (e) {}
     setTimeout(function () { sp.classList.add('hide'); }, 1600);
@@ -680,21 +645,12 @@
     screenNormalWelcome();
   }
 
+  // No extra Welcome step (Boss rule / final screenshot): a device
+  // with no trusted token opens straight on the Login front, same as
+  // Flutter. Sign Up opens from "Register now" on that screen. The
+  // trusted-device path above still shows Salam + PIN only.
   function screenNormalWelcome() {
-    var app = appEl(); if (!app) return;
-    app.innerHTML =
-      '<div class="re-auth">' + headerHTML(true) +
-      '<div class="re-front-body">' +
-      '<h2 class="re-h">' + esc(t('welcome')) + '</h2>' + dotsHTML() +
-      '<div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">' +
-        '<button type="button" class="re-btn re-btn-primary" id="re-go-login">' + esc(t('login')) + '</button>' +
-        '<button type="button" class="re-btn re-btn-ghost" id="re-go-signup">' + esc(t('signup')) + '</button>' +
-      '</div>' +
-      '<div class="re-banner-slot">' + wantAppBanner() + '</div>' +
-      '</div></div>';
-    $('re-go-login').addEventListener('click', function () { go('login'); });
-    $('re-go-signup').addEventListener('click', function () { go('signup'); });
-    $('re-choose-lang').addEventListener('click', function () { showLanguagePopup(); });
+    screenLogin();
     maybeSplash();
     // No admin yet -> first-run Admin setup (no Admin button on this page;
     // the shell routes here only when getbootstrap says no admin exists).
@@ -712,7 +668,7 @@
     var name = (remembered && remembered.name) || '';
     var alive = true; // false once the user leaves via Use another account
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(true) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h" id="re-trusted-name">' + esc(name ? 'Salam, ' + name : t('welcome')) + '</h2>' + dotsHTML() +
       '<p class="re-sub">' + esc(t('enterPinTitle')) + '</p>' +
@@ -723,7 +679,6 @@
       '<div class="re-banner-slot">' + wantAppBanner() + '</div>' +
       '</div></div>';
     maybeSplash();
-    $('re-choose-lang').addEventListener('click', function () { showLanguagePopup(); });
     var pinEl = $('trusted-pin');
     pinEl.addEventListener('input', function () { pinEl.value = pinEl.value.replace(/\D/g, '').slice(0, 8); });
     $('re-trusted-other').addEventListener('click', function () {
@@ -789,7 +744,7 @@
     var pin = ''; // kept in memory only, for the OTP resend
     var otpApi = null;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(true) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(t('login')) + '</h2>' + dotsHTML() +
       '<div id="re-login-step1">' +
@@ -809,7 +764,6 @@
       '<div class="re-banner-slot">' + wantAppBanner() + '</div>' +
       '</div></div>';
     wirePhoneField('login');
-    $('re-choose-lang').addEventListener('click', function () { showLanguagePopup(); });
     $('re-forgot').addEventListener('click', function () { go('forgotPin', { phone: readPhone('login') }); });
     $('re-to-signup').addEventListener('click', function () { go('signup'); });
     renderGoogleButton('re-google-btn', 'err-login-google', 'signin_with', function (credential) {
@@ -875,7 +829,7 @@
     ensureStyle();
     var app = appEl(); if (!app) return;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(t('signup')) + '</h2>' + dotsHTML() +
       '<button type="button" class="re-choice" id="re-role-doctor"><b' + '>' + t("physiotherapistDoctor") + '<' + '/b></button>' +
@@ -895,7 +849,7 @@
     var isPatient = role === 'patient';
     var otpApi = null, sentKey = '', sending = false, otpShown = false;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + (isPatient ? t("patient") : t("physiotherapistDoctor")) + '</h2>' + dotsHTML() +
       '<div class="re-field"><label class="re-label" for="su-name">' + esc(t('name')) + '</label>' +
@@ -1026,7 +980,7 @@
     params = params || {};
     var otpApi = null, otpSent = false;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(t('forgotPinBtn')) + '</h2>' + dotsHTML() +
       '<div id="re-fp-step1">' +
@@ -1120,7 +1074,7 @@
     var lockName = (st.user && st.user.name) || (storedUser() && storedUser().name) || '';
     var lockFirst = String(lockName).trim().split(/\s+/)[0] || '';
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(lockFirst ? 'Salam, ' + lockFirst : t('welcome')) + '</h2>' + dotsHTML() +
       '<p class="re-sub">' + esc(t('enterPinTitle')) + '</p>' +
@@ -1168,7 +1122,7 @@
     ensureStyle();
     var app = appEl(); if (!app) return;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(t('pendingTitle')) + '</h2>' + dotsHTML() +
       '<p class="re-sub">' + esc(t('pendingText')) + '</p>' +
@@ -1191,7 +1145,7 @@
     // Reuse the doctor signup form layout with role "admin".
     var otpApi = null, sentKey = '', sending = false, otpShown = false;
     app.innerHTML =
-      '<div class="re-auth">' + headerHTML(false) +
+      '<div class="re-auth">' + headerHTML() +
       '<div class="re-front-body">' +
       '<h2 class="re-h">' + esc(t('adminTitle')) + '</h2>' + dotsHTML() +
       '<div class="re-field"><label class="re-label" for="ad-name">' + esc(t('name')) + '</label>' +

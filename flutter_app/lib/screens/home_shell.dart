@@ -32,6 +32,9 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell>
     with WidgetsBindingObserver {
   int _index = 0;
+  // Tabs build on first visit, then stay alive in the IndexedStack:
+  // switching tabs keeps scroll/form state instead of reloading.
+  final Set<int> _visited = <int>{0};
 
   @override
   void initState() {
@@ -70,7 +73,8 @@ class _HomeShellState extends State<HomeShell>
   @override
   Widget build(BuildContext context) {
     final bool isPatient = widget.user.role == UserRole.patient;
-    // Only the selected tab is built, so heavy screens never load twice.
+    // A tab builds on first visit only, so heavy screens never load
+    // up front; after that IndexedStack keeps its state alive.
     final List<Widget Function()> tabs = <Widget Function()>[
       () => _roleScreen,
       () => switch (widget.user.role) {
@@ -84,26 +88,15 @@ class _HomeShellState extends State<HomeShell>
       () => SettingsScreen(user: widget.user),
     ];
     return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (Widget child, Animation<double> animation) {
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.03),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey<int>(_index),
-          child: tabs[_index](),
-        ),
+      body: IndexedStack(
+        index: _index,
+        children: <Widget>[
+          for (int i = 0; i < tabs.length; i++)
+            if (_visited.contains(i))
+              KeyedSubtree(key: ValueKey<int>(i), child: tabs[i]())
+            else
+              const SizedBox.shrink(),
+        ],
       ),
       bottomNavigationBar: AppBottomNav(
         items: <BottomNavItem>[
@@ -123,7 +116,10 @@ class _HomeShellState extends State<HomeShell>
           ),
         ],
         currentIndex: _index,
-        onTap: (int index) => setState(() => _index = index),
+        onTap: (int index) => setState(() {
+          _index = index;
+          _visited.add(index);
+        }),
       ),
     );
   }

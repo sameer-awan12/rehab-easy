@@ -9,13 +9,15 @@ import '../services/session_store.dart';
 import '../theme/clinical_teal_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'admin_home_screen.dart';
+import 'queries_screen.dart';
 import 'welcome_screen.dart';
 
 /// Settings, wired like web: Theme System/Light/Dark (applies at
 /// once + saved), Language (16 web languages, saved and applied
 /// app-wide at once via lib/i18n.dart), Cloud Backup
 /// last date + Backup Now (doctor), Change PIN (email code flow),
-/// Link Google, slide-to-log-out with server logout, Admin Panel
+/// Link Google, Queries (same form as Profile), slide-to-log-out
+/// with server logout, Admin Panel
 /// last and only for Admin, contact icons only (number/email never
 /// shown as text), Contact banner.
 class SettingsScreen extends StatefulWidget {
@@ -610,6 +612,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Text(context.tr('linkGoogleSub')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _busy ? null : _linkGoogle,
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.help_outline),
+                    title: Text(context.tr('queries')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.of(context)
+                          .push(appRoute(const QueriesScreen()));
+                    },
                   ),
                   const Divider(height: 1),
                   ListTile(

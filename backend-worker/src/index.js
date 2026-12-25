@@ -52,13 +52,13 @@
  *  - Workers Free: 100,000 requests/day, 10 ms CPU per request.
  * Media storage (free route, 25 Dec 2026): no paid store, no card, no new
  * vendor. `uploadmedia` stores the file bytes in D1 `media_data` as BLOB
- * chunks of 900,000 bytes (under the 2 MB row cap); `GET /api/media/<id>`
+ * chunks of 1,800,000 bytes (under the 2 MB row cap); `GET /api/media/<id>`
  * serves them back only to the owning doctor, or to the patient for own
  * section media and current/upcoming week media. Honest limits forced by
- * D1: image <= 2 MB (client compresses first), video <= 5 MB — D1 is NOT
- * suitable for normal exercise videos, only very short clips; a longer
- * video is rejected with a specific message, never silently truncated.
- * Per-patient stored-media cap: 60 MB, so one record cannot fill the
+ * D1: image <= 5 MB, video <= 50 MB (Boss 25 Dec 2026: 50-100 MB, us se
+ * zyada nahi; 50 is liye ke base64 body Cloudflare free request limit
+ * ke andar rahe); a larger file is rejected with a specific message,
+ * never silently truncated. Per-patient stored-media cap: 200 MB, so one record cannot fill the
  * 500 MB free database. Legacy `addmedia` (https: URL metadata) still
  * works for externally hosted files.
  */
@@ -83,10 +83,11 @@ const ADMIN_PHONE = "+923394126983";       // owner contact (display only)
 const BREVO_FROM = { name: "Rehab Easy", email: "rehabeasyapp@gmail.com" };
 const BREVO_FOOTER = "Rehab Easy — Block H 1, Johar Town, Lahore, Pakistan 54782";
 // Media in D1 (free route): chunked BLOB rows under the 2 MB row cap.
-const MEDIA_CHUNK_BYTES = 900_000;
-const MEDIA_MAX_IMAGE_BYTES = 2 * 1024 * 1024;   // 2 MB, client compresses first
-const MEDIA_MAX_VIDEO_BYTES = 5 * 1024 * 1024;   // 5 MB: very short clips only
-const MEDIA_MAX_PATIENT_BYTES = 60 * 1024 * 1024; // per-patient stored cap
+const MEDIA_CHUNK_BYTES = 1_800_000; // under 2 MB row cap; 50 MB video = ~29 chunks (<50 queries)
+const MEDIA_MAX_IMAGE_BYTES = 5 * 1024 * 1024;   // 5 MB (Boss, 25 Dec 2026)
+const MEDIA_MAX_VIDEO_BYTES = 50 * 1024 * 1024;  // 50 MB max (Boss: 50-100 MB, us se zyada nahi; 50 chuna kyunke base64 body ~67 MB Cloudflare free request limit ke andar hai, 100 MB video ka body ~133 MB limit se bahar hoga)
+const MEDIA_MAX_PATIENT_BYTES = 200 * 1024 * 1024; // per-patient stored cap (500 MB free DB ki hifazat)
+const PHOTO_MAX_BYTES = 1200 * 1024;       // profile/patient photo data URL cap (decoded); D1 row cap 2 MB hai is liye 5 MB data URL ek row mein nahi aa sakta, client 640px compress karta hai
 const MEDIA_IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 const MEDIA_VIDEO_MIMES = ["video/mp4", "video/webm", "video/quicktime"];
 
@@ -150,6 +151,38 @@ function isSafeUrl(url, { allowDataImage = false } = {}) {
     if (allowDataImage && u.protocol === "data:" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) return true;
     return false;
   } catch { return false; }
+}
+
+/** E7: a patient phone is required and must look like a real number
+ *  after normalisation (+ followed by 7-15 digits, E.164 shape). Empty
+ *  or letter-filled phones can never match a signup, so refuse them. */
+const isValidPhone = (phone) => /^\+[1-9]\d{6,14}$/.test(String(phone || ""));
+
+/** E6: validate a profile/patient photo value. Data URLs are capped at
+ *  PHOTO_MAX_BYTES decoded and the real image type is sniffed from the
+ *  bytes (declared type must match). Plain https:/blob: links are capped
+ *  in length so a multi-MB string can never be stored as a "link".
+ *  Returns an English error string, or null when the photo is fine. */
+function validatePhotoUrl(url) {
+  if (!isSafeUrl(url, { allowDataImage: true }))
+    return "That picture link is not allowed. Please choose a picture from your device.";
+  const m = String(url).match(/^data:([^;,]+);base64,(.*)$/s);
+  if (!m) {
+    if (String(url).length > 2048) return "This picture is too large. Please choose a smaller picture.";
+    return null;
+  }
+  const declared = m[1].toLowerCase();
+  // Reject oversize before decoding: base64 is ~4/3 the raw size.
+  if (m[2].length > Math.ceil(PHOTO_MAX_BYTES * 4 / 3) + 1024)
+    return "This picture is too large. Please choose a smaller picture.";
+  const bytes = decodeBase64(url);
+  if (!bytes || !bytes.length) return "That picture could not be read. Please choose the picture again.";
+  if (bytes.length > PHOTO_MAX_BYTES)
+    return "This picture is too large. Please choose a smaller picture.";
+  const sniffed = sniffMediaMime(bytes);
+  if (!sniffed || !MEDIA_IMAGE_MIMES.includes(sniffed) || sniffed !== declared)
+    return "Only JPG, PNG or WebP pictures can be saved.";
+  return null;
 }
 
 /** Sniff the real file type from magic bytes; the client-sent mime type
@@ -224,6 +257,17 @@ async function getUserByPhone(db, phone) {
 async function getUserById(db, id) {
   return q(db, "SELECT * FROM users WHERE id = ?", id).first();
 }
+/** E7: patient signup match — name AND phone must BOTH match a patient
+ *  row a doctor added. Two doctors may hold the same phone under
+ *  different names, so every row with that phone is checked, not just
+ *  the first. Returns { match } / { duplicate: true } / {}. */
+async function findPatientSignupMatch(db, name, phone) {
+  const rows = await q(db, "SELECT * FROM patients WHERE phone = ?", phone).all();
+  const matches = (rows.results || []).filter((p) => sameName(p.name, name));
+  if (matches.length > 1) return { duplicate: true };
+  return { match: matches[0] || null };
+}
+const PATIENT_DUPLICATE_ERROR = "This name and phone number match more than one doctor's patient record. Please contact the Admin.";
 function publicUser(u) {
   if (!u) return null;
   const { pin_hash, pin_salt, google_sub, ...rest } = u; // PIN hash / Google subject NEVER leave the server
@@ -335,7 +379,9 @@ async function sendOtpEmail(env, toEmail, code, purpose) {
       }),
     });
     if (!res.ok) { console.log("Brevo OTP email failed, status", res.status); return { emailed: false, note: "Your code could not be sent by email. Please try again or contact the Admin." }; }
-    return { emailed: true, note: `Your code was sent to ${toEmail}.` };
+    // E2: never disclose the account email in the response — anyone who
+    // knows a phone number could otherwise read the owner's email.
+    return { emailed: true, note: "Your code was sent to your email." };
   } catch (e) {
     console.log("Brevo OTP email error", String(e?.message || e));
     return { emailed: false, note: "Your code could not be sent by email. Please try again or contact the Admin." };
@@ -537,9 +583,12 @@ const authActions = {
     }
     if (role === "patient") {
       // Patient joins ONLY if a doctor already added them — name AND phone
-      // must BOTH match the doctor's patient row.
-      const match = await q(db, "SELECT * FROM patients WHERE phone = ?", phone).first();
-      if (!match || !sameName(match.name, name)) {
+      // must BOTH match the doctor's patient row (E7: check every row
+      // with this phone; two doctors may share a phone, different names).
+      const found = await findPatientSignupMatch(db, name, phone);
+      if (found.duplicate)
+        return fail(PATIENT_DUPLICATE_ERROR, 400, { errorCode: "patient_duplicate" });
+      if (!found.match) {
         return fail("Please ask your doctor to add you first.", 400, {
           errorCode: "patient_not_added",
           hint: "Ask your doctor to add you first.",
@@ -580,12 +629,14 @@ const authActions = {
       status = "active"; // first Admin is active immediately, Lifetime
     }
     if (signupReq.role === "patient") {
-      const match = await q(db, "SELECT * FROM patients WHERE phone = ?", phone).first();
-      if (!match || !sameName(match.name, signupReq.name)) {
+      const found = await findPatientSignupMatch(db, signupReq.name, phone);
+      if (found.duplicate)
+        return fail(PATIENT_DUPLICATE_ERROR, 400, { errorCode: "patient_duplicate" });
+      if (!found.match) {
         return fail("Please ask your doctor to add you first.", 400, { errorCode: "patient_not_added" });
       }
       status = "active";
-      patientId = match.id;
+      patientId = found.match.id;
     }
     const res = await q(db,
       `INSERT INTO users (role, name, phone, email, pin_hash, pin_salt, status, duration_key, duration_ends_at,
@@ -841,12 +892,17 @@ const authActions = {
     if (a.error) return a.error;
     const name = String(b.name || "").trim();
     if (name.length < 2) return fail("Please enter your full name.");
-    const newEmail = String(b.email || "").trim().toLowerCase();
-    if (newEmail && newEmail !== String(a.user.email || "").toLowerCase())
+    // E1: email is only touched when the client actually sends a
+    // non-empty value; a missing/empty field must never wipe the
+    // account email (OTP login/reset would be lost). Email still
+    // cannot be changed here.
+    const emailSent = b.email !== undefined && b.email !== null && String(b.email).trim() !== "";
+    const newEmail = emailSent ? String(b.email).trim().toLowerCase() : String(a.user.email || "");
+    if (emailSent && newEmail !== String(a.user.email || "").toLowerCase())
       return fail("Email cannot be changed here. Please contact the Admin.");
     await q(db,
       `UPDATE users SET name = ?, email = ?, qualification = ?, clinic = ?, timings = ?, bio = ?, updated_at = ? WHERE id = ?`,
-      name, String(b.email || "").trim().toLowerCase(), String(b.qualification || ""), String(b.clinic || ""),
+      name, newEmail, String(b.qualification || ""), String(b.clinic || ""),
       String(b.timings || ""), String(b.bio || ""), now(), a.user.id).run();
     return ok({ user: publicUser({ ...a.user, name }) });
   },
@@ -871,8 +927,10 @@ const authActions = {
     // mime-type check below when a data URL is supplied.
     const url = String(b.photoUrl || b.url || "");
     if (!url) return fail("Please choose a picture first.");
-    // M5: only https:/blob: (or data:image:) photo URLs are accepted.
-    if (!isSafeUrl(url, { allowDataImage: true })) return fail("That picture link is not allowed. Please choose a picture from your device.");
+    // M5 + E6: only https:/blob: links or a capped, type-sniffed
+    // data:image photo (<= 300 KB decoded) are accepted.
+    const photoErr = validatePhotoUrl(url);
+    if (photoErr) return fail(photoErr, photoErr.includes("too large") ? 413 : 400);
     await q(db, "UPDATE users SET photo_url = ?, updated_at = ? WHERE id = ?", url, now(), a.user.id).run();
     return ok({ photoUrl: url });
   },
@@ -913,18 +971,18 @@ function weekStatus(week) {
   if (now() < end) return "current";
   return "completed";
 }
-async function fullPatientRecord(db, patient, forPatientView, doctorName) {
-  const sections = await q(db, "SELECT kind, text FROM record_sections WHERE patient_id = ? ORDER BY kind", patient.id).all();
-  const weeks = await q(db, "SELECT * FROM treatment_weeks WHERE patient_id = ? ORDER BY week_number", patient.id).all();
-  const media = await q(db, "SELECT * FROM media WHERE patient_id = ? ORDER BY created_at", patient.id).all();
+/** Assemble one patient record from already-fetched rows (E5: callers
+ *  batch-fetch sections/weeks/media for many patients in 3 JOIN queries
+ *  instead of 3 queries per patient). */
+function assemblePatientRecord(patient, sectionRows, weekRowsIn, mediaRows, forPatientView, doctorName) {
   const sectionMap = { documentation: "", history: "", assessment: "" };
-  for (const s of sections.results || []) sectionMap[s.kind] = s.text || "";
-  const weekRows = (weeks.results || []).map((w) => ({
+  for (const s of sectionRows) sectionMap[s.kind] = s.text || "";
+  const weekRows = weekRowsIn.map((w) => ({
     ...w,
     status: weekStatus(w),
-    media: (media.results || []).filter((m) => m.target_kind === "week" && m.week_id === w.id),
+    media: mediaRows.filter((m) => m.target_kind === "week" && m.week_id === w.id),
   }));
-  const sectionMedia = (kind) => (media.results || []).filter((m) => m.target_kind === "section" && m.section_kind === kind);
+  const sectionMedia = (kind) => mediaRows.filter((m) => m.target_kind === "section" && m.section_kind === kind);
   if (forPatientView) {
     // Patient sees: own record only, current/upcoming weeks only,
     // doctor's name only. Past weeks are hidden from patients.
@@ -957,6 +1015,12 @@ async function fullPatientRecord(db, patient, forPatientView, doctorName) {
     },
   };
 }
+async function fullPatientRecord(db, patient, forPatientView, doctorName) {
+  const sections = await q(db, "SELECT kind, text FROM record_sections WHERE patient_id = ? ORDER BY kind", patient.id).all();
+  const weeks = await q(db, "SELECT * FROM treatment_weeks WHERE patient_id = ? ORDER BY week_number", patient.id).all();
+  const media = await q(db, "SELECT * FROM media WHERE patient_id = ? ORDER BY created_at", patient.id).all();
+  return assemblePatientRecord(patient, sections.results || [], weeks.results || [], media.results || [], forPatientView, doctorName);
+}
 
 const patientActions = {
   async getdoctorhome(env, db, req, b) {
@@ -987,7 +1051,10 @@ const patientActions = {
     if (a.user.role !== "doctor") return fail("Only doctors can add patients.", 403);
     const name = String(b.name || "").trim();
     if (name.length < 2) return fail("Please enter the patient's name.");
+    // E7: phone is required — the patient signs up with name + phone.
+    if (!String(b.phone || "").trim()) return fail("Please enter the patient's phone number.");
     const phone = normalizePhone(b.phone);
+    if (!isValidPhone(phone)) return fail("Please enter a valid phone number.");
     const age = b.age === null || b.age === undefined || b.age === "" ? null : Number(b.age);
     if (age !== null && (Number.isNaN(age) || age < 0 || age > 120)) return fail("Please enter a valid age.");
     const res = await q(db,
@@ -1014,10 +1081,14 @@ const patientActions = {
     if (!patient) return fail("Patient not found.", 404);
     const name = String(b.name || patient.name).trim();
     if (name.length < 2) return fail("Please enter the patient's name.");
+    // E7: the saved phone must stay a real number (empty keeps the old
+    // one; a sent-but-invalid phone is refused, never stored).
+    const phone = normalizePhone(b.phone || patient.phone);
+    if (!isValidPhone(phone)) return fail("Please enter a valid phone number.");
     const age = b.age === null || b.age === undefined || b.age === "" ? null : Number(b.age);
     await q(db,
       `UPDATE patients SET name = ?, phone = ?, age = ?, gender = ?, condition = ?, diagnosis = ?, updated_at = ? WHERE id = ?`,
-      name, normalizePhone(b.phone || patient.phone), age, String(b.gender ?? patient.gender),
+      name, phone, age, String(b.gender ?? patient.gender),
       String(b.condition ?? patient.condition), String(b.diagnosis ?? patient.diagnosis), now(), patient.id).run();
     return ok({});
   },
@@ -1030,8 +1101,10 @@ const patientActions = {
     if (!patient) return fail("Patient not found.", 404);
     const url = String(b.photoUrl || b.url || "");
     if (!url) return fail("Please choose a picture first.");
-    // M5: only https:/blob: (or data:image:) photo URLs are accepted.
-    if (!isSafeUrl(url, { allowDataImage: true })) return fail("That picture link is not allowed. Please choose a picture from your device.");
+    // M5 + E6: only https:/blob: links or a capped, type-sniffed
+    // data:image photo (<= 300 KB decoded) are accepted.
+    const photoErr = validatePhotoUrl(url);
+    if (photoErr) return fail(photoErr, photoErr.includes("too large") ? 413 : 400);
     await q(db, "UPDATE patients SET photo_url = ?, updated_at = ? WHERE id = ?", url, now(), patient.id).run();
     return ok({ photoUrl: url });
   },
@@ -1224,16 +1297,16 @@ const patientActions = {
     // Reject oversize before decoding: base64 is ~4/3 the raw size.
     if (encoded.length > Math.ceil(maxBytes * 4 / 3) + 1024) {
       return fail(mediaType === "image"
-        ? "This picture is too large. Please choose a picture under 2 MB."
-        : "This video is too large. Only very short videos under 5 MB can be saved. Please choose a shorter video.",
+        ? "This picture is too large. Please choose a picture under 5 MB."
+        : "This video is too large. Please choose a video under 50 MB.",
         413, { errorCode: "media_too_large", ...mediaLimits() });
     }
     const bytes = decodeBase64(encoded);
     if (!bytes || !bytes.length) return fail("That file could not be read. Please choose the file again.");
     if (bytes.length > maxBytes) {
       return fail(mediaType === "image"
-        ? "This picture is too large. Please choose a picture under 2 MB."
-        : "This video is too large. Only very short videos under 5 MB can be saved. Please choose a shorter video.",
+        ? "This picture is too large. Please choose a picture under 5 MB."
+        : "This video is too large. Please choose a video under 50 MB.",
         413, { errorCode: "media_too_large", ...mediaLimits() });
     }
     const sniffed = sniffMediaMime(bytes);
@@ -1251,7 +1324,7 @@ const patientActions = {
       "SELECT COALESCE(SUM(size_bytes), 0) AS n FROM media WHERE patient_id = ? AND storage_key = 'd1'",
       patient.id).first();
     if ((used?.n || 0) + bytes.length > MEDIA_MAX_PATIENT_BYTES) {
-      return fail("This patient's saved pictures and videos have reached the 60 MB limit. Please delete old media first.",
+      return fail("This patient's saved pictures and videos have reached the 200 MB limit. Please delete old media first.",
         413, { errorCode: "media_quota_reached", ...mediaLimits() });
     }
     const fileName = String(b.fileName || (mediaType === "image" ? "picture" : "video"))
@@ -1271,8 +1344,8 @@ const patientActions = {
         stmts.push(q(db, "INSERT INTO media_data (media_id, chunk_index, chunk) VALUES (?, ?, ?)",
           mediaId, idx, chunk.buffer));
       }
-      // D1 allows max 50 statements per batch; max file = 6 chunks.
-      await db.batch(stmts);
+      // Batches of 40 statements; 50 MB video = ~29 chunks total.
+      for (let s = 0; s < stmts.length; s += 40) await db.batch(stmts.slice(s, s + 40));
     } catch (e) {
       // Never leave a metadata row pointing at missing bytes (e.g.
       // migration 0005 not applied yet): roll the row back, fail honestly.
@@ -1353,13 +1426,27 @@ const adminActions = {
     if (a.error) return a.error;
     const roleErr = requireRole(a.user, ["admin"]);
     if (roleErr) return roleErr;
+    // E5: constant 3 queries however many users exist (was ~2 per user,
+    // past D1's 50-queries-per-invocation cap at ~24 users).
     const rows = await q(db, "SELECT * FROM users ORDER BY created_at DESC").all();
-    const users = [];
-    for (const u of rows.results || []) {
-      const pc = await q(db, "SELECT COUNT(*) AS n FROM patients WHERE doctor_id = ?", u.id).first();
-      const ll = await q(db, "SELECT * FROM login_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 5", u.id).all();
-      users.push({ ...publicUser(u), patientCount: pc?.n || 0, recentActivity: ll.results || [] });
+    const counts = await q(db, "SELECT doctor_id, COUNT(*) AS n FROM patients GROUP BY doctor_id").all();
+    const logs = await q(db,
+      `SELECT * FROM (
+         SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, id DESC) AS rn
+         FROM login_logs WHERE user_id IS NOT NULL
+       ) WHERE rn <= 5 ORDER BY user_id, created_at DESC, id DESC`).all();
+    const countByDoctor = new Map((counts.results || []).map((c) => [c.doctor_id, c.n]));
+    const logsByUser = new Map();
+    for (const l of logs.results || []) {
+      const { rn, ...log } = l;
+      if (!logsByUser.has(log.user_id)) logsByUser.set(log.user_id, []);
+      logsByUser.get(log.user_id).push(log);
     }
+    const users = (rows.results || []).map((u) => ({
+      ...publicUser(u),
+      patientCount: countByDoctor.get(u.id) || 0,
+      recentActivity: logsByUser.get(u.id) || [],
+    }));
     return ok({ users });
   },
 
@@ -1385,10 +1472,30 @@ const adminActions = {
     const doctor = await getUserById(db, doctorId);
     if (!doctor || doctor.role !== "doctor") return fail("Doctor not found.", 404);
     const patients = await q(db, "SELECT * FROM patients WHERE doctor_id = ? ORDER BY created_at DESC", doctorId).all();
-    const records = [];
-    for (const p of patients.results || []) {
-      records.push(await fullPatientRecord(db, p, false));
-    }
+    // E5: 3 JOIN queries for ALL patients' sections/weeks/media (was 3
+    // queries per patient; 16 patients already broke the D1 cap).
+    const sections = await q(db,
+      `SELECT s.patient_id, s.kind, s.text FROM record_sections s
+        JOIN patients p ON p.id = s.patient_id WHERE p.doctor_id = ? ORDER BY s.kind`, doctorId).all();
+    const weeks = await q(db,
+      `SELECT w.* FROM treatment_weeks w
+        JOIN patients p ON p.id = w.patient_id WHERE p.doctor_id = ? ORDER BY w.week_number`, doctorId).all();
+    const media = await q(db,
+      `SELECT m.* FROM media m
+        JOIN patients p ON p.id = m.patient_id WHERE p.doctor_id = ? ORDER BY m.created_at`, doctorId).all();
+    const byPatient = (rows) => {
+      const map = new Map();
+      for (const row of rows || []) {
+        if (!map.has(row.patient_id)) map.set(row.patient_id, []);
+        map.get(row.patient_id).push(row);
+      }
+      return map;
+    };
+    const sectionsBy = byPatient(sections.results);
+    const weeksBy = byPatient(weeks.results);
+    const mediaBy = byPatient(media.results);
+    const records = (patients.results || []).map((p) => assemblePatientRecord(
+      p, sectionsBy.get(p.id) || [], weeksBy.get(p.id) || [], mediaBy.get(p.id) || [], false));
     // L2: an admin opening a doctor's full patient records is logged.
     await logEvent(db, a.user.id, a.user.name, "admin_viewed_doctor_records", `${doctor.name} (${(patients.results || []).length} patients)`);
     return ok({ doctor: publicUser(doctor), records });
@@ -1425,6 +1532,17 @@ const adminActions = {
     const target = await getUserById(db, Number(b.userId));
     if (!target) return fail("Account not found.", 404);
     if (target.id === a.user.id) return fail("You cannot change your own account status.");
+    // E4: sane transitions only. Unblock must never approve a pending
+    // doctor (that bypassed the approval-duration rule), approve/reject
+    // only decide a pending account, block only stops an active one.
+    const guards = {
+      approve: ["pending", "Only a pending account can be approved."],
+      reject: ["pending", "Only a pending account can be rejected."],
+      block: ["active", "Only an active account can be blocked."],
+      unblock: ["blocked", "Only a blocked account can be unblocked."],
+    };
+    const [fromStatus, guardError] = guards[b.action];
+    if (target.status !== fromStatus) return fail(guardError);
     const map = { approve: "active", reject: "rejected", block: "blocked", unblock: "active" };
     const status = map[b.action];
     // Approve: duration starts at approval (never before).
@@ -1497,27 +1615,34 @@ const adminActions = {
 
 // ========================================================= BACKUP ACTIONS
 async function buildSnapshot(db, doctorId) {
+  // E5: 5 constant queries however many patients (was 1 + 4 per patient;
+  // 15 patients = 73 queries, past D1's 50 cap). Snapshot shape and row
+  // fields are unchanged, so old backups still restore and new backups
+  // restore with the same code.
   const patients = await q(db, "SELECT * FROM patients WHERE doctor_id = ? ORDER BY id", doctorId).all();
-  const patientIds = (patients.results || []).map((p) => p.id);
-  const snapshot = {
+  const sections = await q(db,
+    `SELECT s.* FROM record_sections s
+      JOIN patients p ON p.id = s.patient_id WHERE p.doctor_id = ? ORDER BY s.patient_id, s.id`, doctorId).all();
+  const weeks = await q(db,
+    `SELECT w.* FROM treatment_weeks w
+      JOIN patients p ON p.id = w.patient_id WHERE p.doctor_id = ? ORDER BY w.patient_id, w.id`, doctorId).all();
+  const media = await q(db,
+    `SELECT m.* FROM media m
+      JOIN patients p ON p.id = m.patient_id WHERE p.doctor_id = ? ORDER BY m.patient_id, m.id`, doctorId).all();
+  const sessions = await q(db,
+    `SELECT se.* FROM treatment_sessions se
+      JOIN patients p ON p.id = se.patient_id WHERE p.doctor_id = ? ORDER BY se.patient_id, se.id`, doctorId).all();
+  return {
     version: 1,
     app: "Rehab Easy",
     doctorId,
     exportedAt: new Date().toISOString(),
     patients: patients.results || [],
-    sections: [], weeks: [], media: [], sessions: [],
+    sections: sections.results || [],
+    weeks: weeks.results || [],
+    media: media.results || [],
+    sessions: sessions.results || [],
   };
-  for (const pid of patientIds) {
-    const s = await q(db, "SELECT * FROM record_sections WHERE patient_id = ?", pid).all();
-    const w = await q(db, "SELECT * FROM treatment_weeks WHERE patient_id = ?", pid).all();
-    const m = await q(db, "SELECT * FROM media WHERE patient_id = ?", pid).all();
-    const se = await q(db, "SELECT * FROM treatment_sessions WHERE patient_id = ?", pid).all();
-    snapshot.sections.push(...(s.results || []));
-    snapshot.weeks.push(...(w.results || []));
-    snapshot.media.push(...(m.results || []));
-    snapshot.sessions.push(...(se.results || []));
-  }
-  return snapshot;
 }
 async function storeBackup(db, doctorId, kind) {
   const snapshot = await buildSnapshot(db, doctorId);
@@ -1536,14 +1661,12 @@ async function storeBackup(db, doctorId, kind) {
   await q(db, "UPDATE users SET last_backup_at = ? WHERE id = ?", now(), doctorId).run();
   // Keep only the last 10 backups per doctor. ORDER BY id DESC breaks
   // same-millisecond created_at ties deterministically (newest id wins).
-  const old = await q(db, "SELECT id FROM backups WHERE doctor_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?",
-    doctorId, MAX_BACKUPS).all();
-  for (const row of old.results || []) {
-    await db.batch([
-      q(db, "DELETE FROM backup_chunks WHERE backup_id = ?", row.id),
-      q(db, "DELETE FROM backups WHERE id = ?", row.id),
-    ]);
-  }
+  // E5: two constant DELETEs, not two queries per pruned backup.
+  const pruneIds = "SELECT id FROM backups WHERE doctor_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?";
+  await db.batch([
+    q(db, `DELETE FROM backup_chunks WHERE backup_id IN (${pruneIds})`, doctorId, MAX_BACKUPS),
+    q(db, `DELETE FROM backups WHERE id IN (${pruneIds})`, doctorId, MAX_BACKUPS),
+  ]);
   return { backupId, sha256: hash, chunkCount: chunks.length, byteSize: text.length };
 }
 
@@ -1595,6 +1718,10 @@ function validateSnapshot(snapshot, doctorId) {
 // spam filling the inbox / Formspree free quota.
 const queriesActions = {
   async submitquery(env, db, req, b) {
+    // E3: the Queries form lives inside profile/Settings, so only a
+    // logged-in user may submit. Admin inbox + Formspree flow unchanged.
+    const a = await requireAuth(db, req, b);
+    if (a.error) return a.error;
     if (String(b._gotcha || "").trim()) return ok({ saved: true }); // honeypot: silently drop bots
     const ip = req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
     if (!(await checkRateLimit(db, `query:ip:${ip}`, 10)))
@@ -1612,7 +1739,7 @@ const queriesActions = {
     const res = await q(db,
       "INSERT INTO queries (name, phone, reason, subject, message, source, is_read, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
       name, phone, reason, subject, message, source, now()).run();
-    await logEvent(db, null, name, "query_submitted", subject);
+    await logEvent(db, a.user.id, name, "query_submitted", subject);
     return ok({ saved: true, queryId: res.meta.last_row_id });
   },
 

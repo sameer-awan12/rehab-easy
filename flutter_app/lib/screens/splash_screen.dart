@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -47,6 +48,13 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    // Responsive logo: never wider than the screen (minus the 28px
+    // side padding) or too tall for short screens; max 300 as before,
+    // so small phones get no overflow/cutting.
+    final Size screen = MediaQuery.sizeOf(context);
+    final double logoWidth =
+        math.min(300.0, math.min(screen.width - 56, screen.height * 0.45));
+    final double ecgWidth = math.min(210.0, screen.width - 56);
     final Animation<double> fade =
         CurvedAnimation(parent: _controller, curve: Curves.easeOut);
     return Scaffold(
@@ -61,10 +69,10 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const AppLogoFull(width: 300),
+                    AppLogoFull(width: logoWidth),
                     const SizedBox(height: 22),
                     EcgLine(
-                      width: 210,
+                      width: ecgWidth,
                       height: 34,
                       color: theme.colorScheme.primary,
                     ),

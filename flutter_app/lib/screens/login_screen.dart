@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../i18n.dart';
 
 import '../services/api_client.dart';
 import '../services/google_auth.dart';
+import '../services/phone_normalize.dart';
 import '../services/session_store.dart';
 import '../widgets/common_widgets.dart';
 import 'home_shell.dart';
@@ -73,15 +75,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _signIn() async {
     if (_busy || _googleBusy) return;
-    final String phone = _phoneController.text.trim();
+    // 03… / +92… / 92… all go to the server as +92… (web normPhone);
+    // letters or a too-short number get the exact phone error.
+    final String? phone = normalizePhone(_phoneController.text);
     final String pin = _pinController.text.trim();
     setState(() {
-      _phoneError =
-          phone.length < 10 ? AppI18n.t('errNoPhoneMatch') : null;
+      _phoneError = phone == null ? AppI18n.t('errNoPhoneMatch') : null;
       _pinError = pin.length < 4 ? AppI18n.t('errCorrectPin') : null;
       if (_phoneError != null || _pinError != null) _shake++;
     });
-    if (_phoneError != null || _pinError != null) return;
+    if (_phoneError != null || _pinError != null || phone == null) return;
     setState(() => _busy = true);
     try {
       await _api.loginStart(phone: phone, pin: pin);
@@ -163,8 +166,8 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (go != true || !mounted) return;
-    final String phone = _phoneController.text.trim();
-    if (phone.length < 10) {
+    final String? phone = normalizePhone(_phoneController.text);
+    if (phone == null) {
       setState(() {
         _phoneError = AppI18n.t('errNoPhoneMatch');
         _shake++;
@@ -279,6 +282,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                     child: TextField(
                                       controller: _phoneController,
                                       keyboardType: TextInputType.phone,
+                                      inputFormatters: <TextInputFormatter>[
+                                        FilteringTextInputFormatter.allow(
+                                            RegExp(r'[0-9+\s\-()]')),
+                                      ],
                                       decoration: appInputDecoration(
                                         context,
                                         errorText: _phoneError,

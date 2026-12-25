@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../i18n.dart';
 
 import '../services/api_client.dart';
+import '../services/session_store.dart';
 
 import '../widgets/common_widgets.dart';
 
@@ -83,7 +84,13 @@ class _QueriesScreenState extends State<QueriesScreen> {
       _busy = true;
     });
     try {
+      final String? token = await SessionStore().token();
+      if (token == null) {
+        setState(() => _formError = AppI18n.t('querySendFailed'));
+        return;
+      }
       await ApiClient().submitQuery(
+        token: token,
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         reason: _reason,

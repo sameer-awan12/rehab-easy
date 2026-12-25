@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../i18n.dart';
 
 import '../models/user_role.dart';
 import '../services/api_client.dart';
+import '../services/phone_normalize.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
 import 'otp_screen.dart';
@@ -45,10 +47,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   Future<void> _continue() async {
+    // Same normalisation as login/web: 03… / +92… / 92… -> +92…;
+    // letters make the phone invalid instead of going raw.
+    final String? phone = normalizePhone(_phoneController.text);
     final bool valid = _nameController.text.trim().isNotEmpty &&
-        _phoneController.text.trim().length >= 10 &&
+        phone != null &&
         _emailController.text.trim().contains('@');
-    if (!valid) {
+    if (!valid || phone == null) {
       setState(() => _formError =
           AppI18n.t('signupFillError'));
       return;
@@ -61,14 +66,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
       await ApiClient().requestSignupCode(
         role: _role.name,
         name: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: phone,
         email: _emailController.text.trim(),
       );
       if (!mounted) return;
       Navigator.of(context).push(
         appRoute(OtpScreen(
           mode: OtpMode.signup,
-          phone: _phoneController.text.trim(),
+          phone: phone,
         )),
       );
     } on ApiException catch (e) {
@@ -211,6 +216,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           TextField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
+                            inputFormatters: <TextInputFormatter>[
+                              FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9+\s\-()]')),
+                            ],
                             decoration: appInputDecoration(
                               context,
                               hintText: '+92',

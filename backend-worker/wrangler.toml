@@ -36,3 +36,8 @@ PUBLIC_ORIGIN = "https://rehab-easy.rehabeasyapp.workers.dev"
 # Media bytes are stored in D1 media_data (migration 0005); no S3/paid
 # store, no media secret. Test Only OTP removed 24 Dec 2026; no
 # test-code flag exists.
+
+# Workers Logs (free plan limits ke andar): live errors dekhne ke liye.
+# 25 Dec 2026 cloud fix. Deploy Boss/parent approval se hoga.
+[observability]
+enabled = true

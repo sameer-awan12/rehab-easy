@@ -462,18 +462,23 @@ class AppBottomNav extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                items[i].label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: i == currentIndex ? 13 : 11,
-                                  fontWeight: i == currentIndex
-                                      ? FontWeight.w800
-                                      : FontWeight.w500,
-                                  color: i == currentIndex
-                                      ? scheme.onPrimary
-                                      : scheme.onSurfaceVariant,
+                              // Long translations shrink to fit instead
+                              // of being cut with an ellipsis.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  items[i].label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontSize: i == currentIndex ? 13 : 11,
+                                    fontWeight: i == currentIndex
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                    color: i == currentIndex
+                                        ? scheme.onPrimary
+                                        : scheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ],
@@ -566,17 +571,19 @@ class ContactBanner extends StatelessWidget {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final Color fg = dark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B);
     return Container(
-      height: height,
+      // Min-height only: long translations wrap onto a second line
+      // instead of being cut off with an ellipsis.
+      constraints: BoxConstraints(minHeight: height),
       alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF123B38) : const Color(0xFFCCFBF1),
         borderRadius: BorderRadius.circular(99),
       ),
       child: RichText(
         textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+        softWrap: true,
         text: TextSpan(
           style: TextStyle(color: fg, fontSize: 13.5, fontWeight: FontWeight.w700),
           children: <InlineSpan>[
