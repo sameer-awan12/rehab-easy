@@ -138,3 +138,14 @@ val generateLauncherIcons by tasks.registering {
 tasks.named("preBuild") {
     dependsOn(generateLauncherIcons)
 }
+
+// Resource linking se pehle icon files maujood hon, warna adaptive
+// icon ka foreground resource nahi milta.
+tasks.configureEach {
+    if (name.contains("Merge") && name.contains("Resources") ||
+        name.contains("Process") && name.contains("Resources") ||
+        name.contains("Package") && name.contains("Resources")
+    ) {
+        dependsOn(generateLauncherIcons)
+    }
+}
