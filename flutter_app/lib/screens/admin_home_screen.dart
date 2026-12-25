@@ -25,13 +25,16 @@ enum QueryContactChannel { whatsapp, call }
 /// complete, but its server action does not exist yet, so that tab
 /// shows an honest empty state until the backend route is added.
 class AdminHomeScreen extends StatefulWidget {
-  const AdminHomeScreen({super.key, required this.user, this.api, this.store});
+  const AdminHomeScreen({super.key, required this.user, this.api, this.store, this.initialTab = 0});
 
   final AppUser user;
 
   /// Injectable for tests; defaults to the real backend client.
   final AdminApi? api;
   final SessionStore? store;
+
+  /// 0 Doctors, 1 Patients, 2 Queries, 3 Login Activity.
+  final int initialTab;
 
   @override
   State<AdminHomeScreen> createState() => _AdminHomeScreenState();
@@ -169,6 +172,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     );
     return DefaultTabController(
       length: 4,
+      initialIndex: widget.initialTab.clamp(0, 3),
       child: Scaffold(
         appBar: AppBar(
           title: Text(AppI18n.t('admin')),

@@ -95,11 +95,11 @@ class SlateCurvedHeader extends StatelessWidget {
           children: <Widget>[
             // Big teal circle cropped at the top-right, exactly like web.
             Positioned(
-              right: -70,
-              top: -95,
+              right: -55,
+              top: -85,
               child: Container(
-                width: 210,
-                height: 210,
+                width: 190,
+                height: 190,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   color: Color(0xFF16423E),
@@ -155,7 +155,7 @@ class SlateCurvedHeader extends StatelessWidget {
                       'REHAB EASY',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 17,
+                        fontSize: 19,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 5.5,
                       ),
@@ -503,13 +503,13 @@ class ProgressDots extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: <Widget>[
         for (int i = 0; i < total; i++)
           AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOut,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
+            margin: const EdgeInsets.only(right: 6),
             width: i == current ? 26 : 9,
             height: 9,
             decoration: BoxDecoration(

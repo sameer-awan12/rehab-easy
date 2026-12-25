@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -137,14 +138,7 @@ class GoogleSignInButton extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2.4),
             )
           else
-            const Text(
-              'G',
-              style: TextStyle(
-                color: Color(0xFF4285F4),
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+            const GoogleGLogo(size: 20),
           const SizedBox(width: 12),
           Text(
             context.tr('signInWithGoogle'),
@@ -154,6 +148,122 @@ class GoogleSignInButton extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Asal multicolor Google "G" logo, vector se banaya gaya taake har
+/// size par saaf dikhe. Text wala G nahi hai.
+class GoogleGLogo extends StatelessWidget {
+  const GoogleGLogo({super.key, this.size = 20});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GoogleGPainter()),
+    );
+  }
+}
+
+class _GoogleGPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.width;
+    final Rect rect = Rect.fromLTWH(s * 0.08, s * 0.08, s * 0.84, s * 0.84);
+    final Paint paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.20
+      ..strokeCap = StrokeCap.butt;
+    // Red top, yellow left, green bottom, blue right (Google colours).
+    paint.color = const Color(0xFFEA4335);
+    canvas.drawArc(rect, -1.95, 1.55, false, paint);
+    paint.color = const Color(0xFFFBBC05);
+    canvas.drawArc(rect, 2.35, 1.45, false, paint);
+    paint.color = const Color(0xFF34A853);
+    canvas.drawArc(rect, 0.95, 1.45, false, paint);
+    paint.color = const Color(0xFF4285F4);
+    canvas.drawArc(rect, -0.45, 1.05, false, paint);
+    // Blue cross bar of the G.
+    final Paint bar = Paint()..color = const Color(0xFF4285F4);
+    canvas.drawRect(
+      Rect.fromLTWH(s * 0.50, s * 0.42, s * 0.50, s * 0.18),
+      bar,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GoogleGPainter oldDelegate) => false;
+}
+
+/// Pakistan flag as a drawn image (emoji nahi): white stripe, green
+/// field, white crescent aur star.
+class PakistanFlag extends StatelessWidget {
+  const PakistanFlag({super.key, this.width = 24, this.height = 16});
+
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: CustomPaint(painter: _PakistanFlagPainter()),
+      ),
+    );
+  }
+}
+
+class _PakistanFlagPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()..color = const Color(0xFF01411C),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w * 0.25, h),
+      Paint()..color = Colors.white,
+    );
+    final Offset centre = Offset(w * 0.64, h * 0.52);
+    canvas.drawCircle(centre, h * 0.30, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      centre + Offset(h * 0.11, -h * 0.07),
+      h * 0.26,
+      Paint()..color = const Color(0xFF01411C),
+    );
+    // Five-point star.
+    final Path star = Path();
+    final Offset sc = Offset(w * 0.76, h * 0.30);
+    final double outer = h * 0.13;
+    final double inner = h * 0.055;
+    for (int i = 0; i < 10; i++) {
+      final double radius = i.isEven ? outer : inner;
+      final double angle = -1.5708 + i * 0.6283;
+      final Offset point = Offset(
+        sc.dx + radius * math.cos(angle),
+        sc.dy + radius * math.sin(angle),
+      );
+      if (i == 0) {
+        star.moveTo(point.dx, point.dy);
+      } else {
+        star.lineTo(point.dx, point.dy);
+      }
+    }
+    star.close();
+    canvas.drawPath(star, Paint()..color = Colors.white);
+  }
+
+
+  @override
+  bool shouldRepaint(_PakistanFlagPainter oldDelegate) => false;
 }
 
 /// Left-aligned form label above an input.

@@ -73,9 +73,13 @@ class _HomeShellState extends State<HomeShell>
     // Only the selected tab is built, so heavy screens never load twice.
     final List<Widget Function()> tabs = <Widget Function()>[
       () => _roleScreen,
-      () => widget.user.role == UserRole.doctor
-          ? PatientsScreen(user: widget.user)
-          : _roleScreen,
+      () => switch (widget.user.role) {
+            UserRole.doctor => PatientsScreen(user: widget.user),
+            // Admin Patients tab seedha Admin Patients par khulta hai.
+            UserRole.admin =>
+              AdminHomeScreen(user: widget.user, initialTab: 1),
+            UserRole.patient => _roleScreen,
+          },
       () => ProfileScreen(user: widget.user),
       () => SettingsScreen(user: widget.user),
     ];

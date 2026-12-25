@@ -265,8 +265,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: <Widget>[
-                                        Text('🇵🇰',
-                                            style: TextStyle(fontSize: 16)),
+                                        PakistanFlag(width: 24, height: 16),
                                         SizedBox(width: 7),
                                         Text('+92',
                                             style: TextStyle(
@@ -307,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               label: context.tr('login'),
                               busy: _busy,
                               onPressed: _googleBusy ? null : _signIn,
-                              height: compact ? 44 : 46,
+                              height: compact ? 46 : 54,
                             ),
                             Align(
                               alignment: Alignment.centerRight,
@@ -361,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             GoogleSignInButton(
                               onPressed: _busy ? null : _googleSignIn,
                               busy: _googleBusy,
-                              height: compact ? 44 : 46,
+                              height: compact ? 46 : 54,
                             ),
                             SizedBox(height: compact ? 8 : 14),
                             ContactBanner(height: compact ? 44 : 48),

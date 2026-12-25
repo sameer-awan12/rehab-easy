@@ -605,14 +605,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Text(
-                      'G',
-                      style: TextStyle(
-                        color: Color(0xFF4285F4),
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+                    leading: const GoogleGLogo(size: 22),
                     title: Text(context.tr('linkGoogle')),
                     subtitle: Text(context.tr('linkGoogleSub')),
                     trailing: const Icon(Icons.chevron_right),
